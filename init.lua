@@ -54,7 +54,7 @@ local function update_hud(player)
     
     local cookies = math.floor(get_cookies(player))
     local cps = calculate_cps(player)
-    local text = string.format("🍪 Cookies: %d | CPS: %.1f", cookies, cps)
+    local text = string.format("Cookies: %d | CPS: %.1f", cookies, cps)
 
     if hud_id then
         player:hud_change(hud_id, "text", text)
@@ -67,13 +67,16 @@ minetest.register_on_joinplayer(function(player)
         hud_elem_type = "text",
         position      = { x = 0.5, y = 0.05 },
         offset        = { x = 0,   y = 0 },
-        text          = "🍪 Cookies: 0 | CPS: 0.0",
+        text          = "Cookies: 0 | CPS: 0.0",
         alignment     = { x = 0,   y = 0 },
         scale         = { x = 100, y = 100 },
         number        = 0xFFD700, -- Gold text color
     })
     player_huds[name] = hud_id
     update_hud(player)
+
+    -- Auto-open menu when player joins
+    cookie_clicker.show_ui(player)
 end)
 
 minetest.register_on_leaveplayer(function(player)
@@ -90,13 +93,13 @@ function cookie_clicker.show_ui(player)
 
     local formspec = {
         "size[9,8.5]",
-        "label[2.8,0.3;=== 🍪 COOKIE CLICKER 🍪 ===]",
+        "label[2.8,0.3;=== COOKIE CLICKER ===]",
         string.format("label[0.5,0.9;Cookies: %d]", cookies),
         string.format("label[0.5,1.3;Cookies per sec: %.1f]", cps),
         
-        -- Big Cookie Button
-        "button[0.5,1.8;3.5,6.0;btn_cookie;\n\n\n\n🍪\n\nCLICK ME!\n(+1 Cookie)]",
-        "label[4.2,1.8;--- STORE ---]"
+        -- Big Cookie Button (Text Cleaned)
+        "button[0.5,1.8;3.5,6.0;btn_cookie;\n\n[ COOKIE ]\n\nCLICK ME!\n(+1 Cookie)]",
+        "label[4.2,1.8;--- BAKERY STORE ---]"
     }
 
     -- Build Upgrade Buttons Dynamically
@@ -105,7 +108,7 @@ function cookie_clicker.show_ui(player)
         local count = get_upgrade_count(player, upg.id)
         local cost = get_upgrade_cost(player, upg)
         
-        local btn_label = string.format("%s (%d) - Cost: %d [+#%.1f/s]", upg.name, count, cost, upg.cps)
+        local btn_label = string.format("%s (%d) - Cost: %d [+%.1f/s]", upg.name, count, cost, upg.cps)
         table.insert(formspec, string.format("button[4.2,%.1f;4.5,0.8;btn_buy_%s;%s]", y_pos, upg.id, btn_label))
         
         y_pos = y_pos + 1.0
