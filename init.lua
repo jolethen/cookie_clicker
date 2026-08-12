@@ -1,60 +1,102 @@
 local cookie_clicker = {}
 
--- Define Upgrades: { id, name, cost, cps (cookies per sec) }
-local UPGRADES = {
-    { id = "cursor",   name = "Auto-Clicker", cost = 15,      cps = 0.5 },
-    { id = "grandma",  name = "Grandma",      cost = 100,     cps = 4.0 },
-    { id = "farm",     name = "Cookie Farm",  cost = 1100,    cps = 32.0 },
-    { id = "mine",     name = "Cookie Mine",  cost = 12000,   cps = 260.0 },
-    { id = "factory",  name = "Factory",      cost = 130000,  cps = 1400.0 },
+--------------------------------------------------------------------------------
+-- UPGRADES & BUILDINGS DATABASE (Classic Cookie Clicker Roster)
+--------------------------------------------------------------------------------
+local BUILDINGS = {
+    { id = "cursor",        name = "Auto-Clicker",     cost = 15,          cps = 0.1 },
+    { id = "grandma",       name = "Grandma",          cost = 100,         cps = 1.0 },
+    { id = "farm",          name = "Cookie Farm",      cost = 1100,        cps = 8.0 },
+    { id = "mine",          name = "Cookie Mine",      cost = 12000,       cps = 47.0 },
+    { id = "factory",       name = "Factory",          cost = 130000,      cps = 260.0 },
+    { id = "bank",          name = "Bank",             cost = 1400000,     cps = 1400.0 },
+    { id = "temple",        name = "Temple",           cost = 20000000,    cps = 7800.0 },
+    { id = "wizard_tower",  name = "Wizard Tower",     cost = 330000000,   cps = 44000.0 },
+    { id = "shipment",      name = "Shipment",         cost = 5100000000,  cps = 260000.0 },
+    { id = "alchemy_lab",   name = "Alchemy Lab",      cost = 75000000000, cps = 1600000.0 },
+    { id = "portal",        name = "Portal",           cost = 1000000000000, cps = 10000000.0 },
+    { id = "time_machine",  name = "Time Machine",     cost = 14000000000000, cps = 65000000.0 },
+    { id = "antimatter",    name = "Antimatter Cond.", cost = 170000000000000, cps = 430000000.0 },
+    { id = "prism",         name = "Prism",            cost = 2100000000000000, cps = 2900000000.0 },
+    { id = "chancemaker",   name = "Chancemaker",      cost = 26000000000000000, cps = 21000000000.0 },
+    { id = "fractal",       name = "Fractal Engine",   cost = 310000000000000000, cps = 150000000000.0 },
+    { id = "javascript",    name = "JS Console",       cost = 7100000000000000000, cps = 1100000000000.0 },
+    { id = "idleverse",     name = "Idleverse",        cost = 120000000000000000000, cps = 8300000000000.0 },
+    { id = "cortex",        name = "Cortex Baker",     cost = 1900000000000000000000, cps = 64000000000000.0 },
+    { id = "you",           name = "You",              cost = 54000000000000000000000, cps = 510000000000000.0 },
 }
 
--- Store HUD element IDs per player
+-- Click power upgrades
+local CLICK_UPGRADES = {
+    { id = "click_2x", name = "Reinforced Index", cost = 100, multiplier = 2 },
+    { id = "click_5x", name = "Carpal Tunnel Cure", cost = 500, multiplier = 5 },
+    { id = "click_10x", name = "Ambidextrous", cost = 10000, multiplier = 10 },
+}
+
 local player_huds = {}
 
 --------------------------------------------------------------------------------
--- DATA HELPERS
+-- HELPER FUNCTIONS FOR BIG NUMBER FORMATTING & DATA
 --------------------------------------------------------------------------------
+local function format_num(val)
+    if val >= 1e18 then return string.format("%.2fe", val)
+    elseif val >= 1e15 then return string.format("%.2f Quad", val / 1e15)
+    elseif val >= 1e12 then return string.format("%.2f Tril", val / 1e12)
+    elseif val >= 1e9 then return string.format("%.2f Bil", val / 1e9)
+    elseif val >= 1e6 then return string.format("%.2f Mil", val / 1e6)
+    elseif val >= 1e3 then return string.format("%.1fK", val / 1e3)
+    else return string.format("%d", math.floor(val)) end
+end
+
 local function get_cookies(player)
     return player:get_meta():get_float("cookies") or 0.0
 end
 
 local function add_cookies(player, amount)
     local meta = player:get_meta()
-    local current = get_cookies(player)
-    meta:set_float("cookies", current + amount)
+    meta:set_float("cookies", get_cookies(player) + amount)
 end
 
-local function get_upgrade_count(player, upgrade_id)
-    return player:get_meta():get_int("upg_" .. upgrade_id) or 0
+local function get_building_count(player, b_id)
+    return player:get_meta():get_int("bld_" .. b_id) or 0
 end
 
--- Calculates total Cookies Per Second (CPS) based on owned upgrades
+local function get_building_cost(player, bld)
+    local count = get_building_count(player, bld.id)
+    return math.floor(bld.cost * (1.15 ^ count))
+end
+
+local function get_click_power(player)
+    local base = 1.0
+    local meta = player:get_meta()
+    for _, upg in ipairs(CLICK_UPGRADES) do
+        if meta:get_int("upg_" .. upg.id) == 1 then
+            base = base * upg.multiplier
+        end
+    end
+    return base
+end
+
 local function calculate_cps(player)
     local total_cps = 0.0
-    for _, upg in ipairs(UPGRADES) do
-        local count = get_upgrade_count(player, upg.id)
-        total_cps = total_cps + (count * upg.cps)
+    for _, bld in ipairs(BUILDINGS) do
+        local count = get_building_count(player, bld.id)
+        total_cps = total_cps + (count * bld.cps)
     end
     return total_cps
 end
 
--- Calculates dynamically scaling costs (Base * 1.15 ^ owned)
-local function get_upgrade_cost(player, upg)
-    local count = get_upgrade_count(player, upg.id)
-    return math.floor(upg.cost * (1.15 ^ count))
-end
-
 --------------------------------------------------------------------------------
--- HUD SYSTEM (Live On-Screen Counter)
+-- HUD OVERLAY (Resized & Positioned Cleanly at Top-Left)
 --------------------------------------------------------------------------------
 local function update_hud(player)
     local name = player:get_player_name()
     local hud_id = player_huds[name]
     
-    local cookies = math.floor(get_cookies(player))
+    local cookies = get_cookies(player)
     local cps = calculate_cps(player)
-    local text = string.format("Cookies: %d | CPS: %.1f", cookies, cps)
+    local text = string.format("Cookies: %s  |  CPS: %s  |  Click: +%s", 
+        format_num(cookies), format_num(cps), format_num(get_click_power(player)))
 
     if hud_id then
         player:hud_change(hud_id, "text", text)
@@ -65,17 +107,16 @@ minetest.register_on_joinplayer(function(player)
     local name = player:get_player_name()
     local hud_id = player:hud_add({
         hud_elem_type = "text",
-        position      = { x = 0.5, y = 0.05 },
-        offset        = { x = 0,   y = 0 },
+        position      = { x = 0.02, y = 0.02 }, -- Clean top-left overlay
+        offset        = { x = 0, y = 0 },
         text          = "Cookies: 0 | CPS: 0.0",
-        alignment     = { x = 0,   y = 0 },
-        scale         = { x = 100, y = 100 },
-        number        = 0xFFD700, -- Gold text color
+        alignment     = { x = 1, y = 1 },
+        scale         = { x = 120, y = 120 },
+        number        = 0xFFD700,
     })
     player_huds[name] = hud_id
     update_hud(player)
 
-    -- Auto-open menu when player joins
     cookie_clicker.show_ui(player)
 end)
 
@@ -84,40 +125,76 @@ minetest.register_on_leaveplayer(function(player)
 end)
 
 --------------------------------------------------------------------------------
--- FORMSPEC (The Cookie Clicker GUI)
+-- FULLSCREEN SCROLLABLE FORMSPEC (Modern Spec v4)
 --------------------------------------------------------------------------------
 function cookie_clicker.show_ui(player)
     local name = player:get_player_name()
-    local cookies = math.floor(get_cookies(player))
+    local cookies = get_cookies(player)
     local cps = calculate_cps(player)
+    local click_pow = get_click_power(player)
+    local meta = player:get_meta()
 
-    local formspec = {
-        "size[9,8.5]",
-        "label[2.8,0.3;=== COOKIE CLICKER ===]",
-        string.format("label[0.5,0.9;Cookies: %d]", cookies),
-        string.format("label[0.5,1.3;Cookies per sec: %.1f]", cps),
+    local fs = {
+        "formspec_version[4]",
+        "size[16,10]",
+        "no_prepend[]",
+        "bgcolor[#151008;true]", -- Dark bakery theme
+
+        -- TOP HEADER PANEL
+        "style_type[label;font_size=20]",
+        "label[0.8,0.6;=== BAKERY DASHBOARD ===]",
+        "style_type[label;font_size=16]",
+        string.format("label[0.8,1.3;Cookies: %s]", format_num(cookies)),
+        string.format("label[0.8,1.8;Per Second (CPS): %s]", format_num(cps)),
+        string.format("label[0.8,2.3;Click Power: +%s]", format_num(click_pow)),
+
+        -- GIANT MAIN CLICK BUTTON (Left Side)
+        "style_type[button;font_size=22]",
+        string.format("button[0.8,3.2;6.0,6.0;btn_cookie;\n\n[ COOKIE ]\n\nCLICK ME!\n(+%s)]", format_num(click_pow)),
+
+        -- RIGHT SIDE STORE PANEL (Scrollable Area)
+        "label[7.5,0.6;=== BAKERY STORE & UPGRADES ===]",
         
-        -- Big Cookie Button (Text Cleaned)
-        "button[0.5,1.8;3.5,6.0;btn_cookie;\n\n[ COOKIE ]\n\nCLICK ME!\n(+1 Cookie)]",
-        "label[4.2,1.8;--- BAKERY STORE ---]"
+        -- Start Scroll Container for Mobile/Ease of Use
+        -- x=7.5, y=1.2, width=8.0, height=8.2, total content height = 23.0
+        "scroll_container[7.5,1.2;8.0,8.2;store_scrollbar;vertical;0.1]",
+        "style_type[button;font_size=13]"
     }
 
-    -- Build Upgrade Buttons Dynamically
-    local y_pos = 2.2
-    for i, upg in ipairs(UPGRADES) do
-        local count = get_upgrade_count(player, upg.id)
-        local cost = get_upgrade_cost(player, upg)
+    local y_pos = 0.2
+
+    -- 1. Render Click Multiplier Upgrades
+    for _, upg in ipairs(CLICK_UPGRADES) do
+        local bought = meta:get_int("upg_" .. upg.id) == 1
+        if not bought then
+            local label = string.format("[UPGRADE] %s (Cost: %s) -> %dx Click", 
+                upg.name, format_num(upg.cost), upg.multiplier)
+            table.insert(fs, string.format("button[0.0,%.1f;7.5,0.9;btn_upg_%s;%s]", y_pos, upg.id, label))
+            y_pos = y_pos + 1.0
+        end
+    end
+
+    -- 2. Render Buildings List
+    for _, bld in ipairs(BUILDINGS) do
+        local count = get_building_count(player, bld.id)
+        local cost = get_building_cost(player, bld)
         
-        local btn_label = string.format("%s (%d) - Cost: %d [+%.1f/s]", upg.name, count, cost, upg.cps)
-        table.insert(formspec, string.format("button[4.2,%.1f;4.5,0.8;btn_buy_%s;%s]", y_pos, upg.id, btn_label))
+        local btn_label = string.format("%s (%d) - Cost: %s [+%s/s]", 
+            bld.name, count, format_num(cost), format_num(bld.cps))
         
+        table.insert(fs, string.format("button[0.0,%.1f;7.5,0.9;btn_buy_%s;%s]", y_pos, bld.id, btn_label))
         y_pos = y_pos + 1.0
     end
 
-    minetest.show_formspec(name, "cookie_clicker:main", table.concat(formspec))
+    table.insert(fs, "scroll_container_end[]")
+    
+    -- Explicit Scrollbar Widget attached to container
+    table.insert(fs, string.format("scrollbar[15.4,1.2;0.4,8.2;vertical;store_scrollbar;0]"))
+
+    minetest.show_formspec(name, "cookie_clicker:main", table.concat(fs))
 end
 
--- Open menu with /cookie command
+-- Command trigger
 minetest.register_chatcommand("cookie", {
     description = "Open the Cookie Clicker menu",
     func = function(name)
@@ -127,32 +204,44 @@ minetest.register_chatcommand("cookie", {
 })
 
 --------------------------------------------------------------------------------
--- BUTTON CLICK HANDLER
+-- INTERACTION HANDLER
 --------------------------------------------------------------------------------
 minetest.register_on_player_receive_fields(function(player, formname, fields)
     if formname ~= "cookie_clicker:main" then return end
 
-    -- 1. Main Cookie Click
+    -- 1. Click Main Cookie
     if fields.btn_cookie then
-        add_cookies(player, 1.0)
+        add_cookies(player, get_click_power(player))
         update_hud(player)
         cookie_clicker.show_ui(player)
         return
     end
 
-    -- 2. Upgrade Purchases
-    for _, upg in ipairs(UPGRADES) do
-        if fields["btn_buy_" .. upg.id] then
-            local current_cookies = get_cookies(player)
-            local cost = get_upgrade_cost(player, upg)
+    -- 2. Buy Click Upgrades
+    for _, upg in ipairs(CLICK_UPGRADES) do
+        if fields["btn_upg_" .. upg.id] then
+            local cookies = get_cookies(player)
+            if cookies >= upg.cost then
+                add_cookies(player, -upg.cost)
+                player:get_meta():set_int("upg_" .. upg.id, 1)
+            end
+            update_hud(player)
+            cookie_clicker.show_ui(player)
+            return
+        end
+    end
 
-            if current_cookies >= cost then
+    -- 3. Buy Buildings
+    for _, bld in ipairs(BUILDINGS) do
+        if fields["btn_buy_" .. bld.id] then
+            local cookies = get_cookies(player)
+            local cost = get_building_cost(player, bld)
+
+            if cookies >= cost then
                 add_cookies(player, -cost)
-                
-                -- Increment count
                 local meta = player:get_meta()
-                local count = get_upgrade_count(player, upg.id)
-                meta:set_int("upg_" .. upg.id, count + 1)
+                local count = get_building_count(player, bld.id)
+                meta:set_int("bld_" .. bld.id, count + 1)
             end
             
             update_hud(player)
@@ -163,12 +252,12 @@ minetest.register_on_player_receive_fields(function(player, formname, fields)
 end)
 
 --------------------------------------------------------------------------------
--- GLOBALSTEP (Passive Income Loop)
+-- GLOBALSTEP (1-Second Passive Tick Loop)
 --------------------------------------------------------------------------------
 local timer = 0
 minetest.register_globalstep(function(dtime)
     timer = timer + dtime
-    if timer >= 1.0 then -- Runs once per second
+    if timer >= 1.0 then
         timer = 0
         for _, player in ipairs(minetest.get_connected_players()) do
             local cps = calculate_cps(player)
