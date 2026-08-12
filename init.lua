@@ -103,6 +103,44 @@ local function update_hud(player)
     end
 end
 
+--------------------------------------------------------------------------------
+-- AUTO-CLICKING NPC ENTITY
+--------------------------------------------------------------------------------
+minetest.register_entity("cookie_clicker:cookie_npc", {
+    hp_max = 100,
+    physical = false,
+    collisionbox = {-0.3, 0, -0.3, 0.3, 1.7, 0.3},
+    visual = "upright_sprite",
+    textures = {"cookie.png"},
+    nametag = "Auto-Clicker NPC",
+    nametag_color = "#FFD700",
+    timer = 0,
+    
+    on_step = function(self, dtime)
+        self.timer = self.timer + dtime
+        if self.timer >= 0.5 then -- Auto clicks twice per second
+            self.timer = 0
+            for _, player in ipairs(minetest.get_connected_players()) do
+                add_cookies(player, get_click_power(player))
+                update_hud(player)
+            end
+        end
+    end,
+})
+
+-- Chat command to spawn the Auto-Clicking NPC in the 3D world
+minetest.register_chatcommand("spawn_cookie_npc", {
+    description = "Spawn an auto-clicking Cookie NPC at your position",
+    func = function(name)
+        local player = minetest.get_player_by_name(name)
+        if player then
+            local pos = player:get_pos()
+            minetest.add_entity(pos, "cookie_clicker:cookie_npc")
+            minetest.chat_send_player(name, "Auto-Clicker NPC spawned!")
+        end
+    end
+})
+
 minetest.register_on_joinplayer(function(player)
     local name = player:get_player_name()
     local hud_id = player:hud_add({
@@ -148,15 +186,13 @@ function cookie_clicker.show_ui(player)
         string.format("label[0.8,1.8;Per Second (CPS): %s]", format_num(cps)),
         string.format("label[0.8,2.3;Click Power: +%s]", format_num(click_pow)),
 
-        -- GIANT MAIN CLICK BUTTON (Left Side)
-        "style_type[button;font_size=22]",
-        string.format("button[0.8,3.2;6.0,6.0;btn_cookie;\n\n[ COOKIE ]\n\nCLICK ME!\n(+%s)]", format_num(click_pow)),
+        -- GIANT MAIN COOKIE BUTTON WITH TEXTURE (Left Side)
+        string.format("image_button[0.8,3.2;6.0,6.0;cookie.png;btn_cookie;]"),
 
         -- RIGHT SIDE STORE PANEL (Scrollable Area)
         "label[7.5,0.6;=== BAKERY STORE & UPGRADES ===]",
         
         -- Start Scroll Container for Mobile/Ease of Use
-        -- x=7.5, y=1.2, width=8.0, height=8.2, total content height = 23.0
         "scroll_container[7.5,1.2;8.0,8.2;store_scrollbar;vertical;0.1]",
         "style_type[button;font_size=13]"
     }
